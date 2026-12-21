@@ -3408,7 +3408,10 @@
       <div style="font-size:13.5px;font-weight:800" id="otaBannerTitle">Update Available</div>
       <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="otaBannerSub">New improvements ready — your music stays safe.</div>
     </div>
-    <button class="btn-primary" id="otaApplyBtn" style="padding:7px 12px;font-size:12px;flex-shrink:0">Update</button>
+    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+      <button class="btn-primary" id="otaApplyBtn" style="padding:7px 12px;font-size:12px">Update</button>
+      <button class="btn-glass" id="otaDownloadBtn" style="padding:7px 10px;font-size:12px;display:none" title="Download standalone HTML file instead">Download .html</button>
+    </div>
     <button class="row-action-btn" id="otaDismissBtn" aria-label="Dismiss update" title="Later"><i data-lucide="x" style="width:15px;height:15px"></i></button>
   </div>
 
@@ -9126,8 +9129,8 @@
                   <button class="btn-glass" id="cfgRerunSetupBtn">Open Setup</button>
                 </div>
                 <div class="settings-row">
-                  <div><div class="settings-label">App Version &amp; Patch Notes</div><div class="settings-sub">Currently on Vesper v6.3</div></div>
-                  <button class="btn-glass" id="cfgOpenPatchNotesBtn">View v6.3 Notes</button>
+                  <div><div class="settings-label">App Version &amp; Patch Notes</div><div class="settings-sub">Currently on Vesper v6.4</div></div>
+                  <button class="btn-glass" id="cfgOpenPatchNotesBtn">View v6.4 Notes</button>
                 </div>
               </div>
 
@@ -9605,11 +9608,19 @@
           } else if (tab === 'cloud') {
             renderCloudSyncSettingsPane(pane);
           } else if (tab === 'updates') {
-            const APP_VERSION = 'v6.3';
+            const APP_VERSION = 'v6.4';
             const PATCH_HISTORY = [
               {
-                version: 'v6.3',
+                version: 'v6.4',
                 current: true,
+                title: 'Optional Full HTML Download on Updates',
+                changes: [
+                  'Added an optional Download .html button right alongside Update in the update banner and in Settings → Patch Notes so anyone can download the full standalone Vesper file instead of reloading in place.',
+                  'Updated the Copy JSON template in Settings → Patch Notes to automatically use the current app version.'
+                ]
+              },
+              {
+                version: 'v6.3',
                 title: 'Clean Lyrics Layout, Real Queue Shuffle, Smarter CSV Import & Redesigned Playlists',
                 changes: [
                   'Fixed Lyrics & Queue panels bleeding behind the scrubber and Play/Pause buttons on mobile — lyrics now stay cleanly contained above the transport controls with a soft fade edge.',
@@ -9875,6 +9886,13 @@
                 </div>
                 <div class="settings-row">
                   <div>
+                    <div class="settings-label">Download Full HTML Version (Optional)</div>
+                    <div class="settings-sub">Save the complete standalone Vesper .html file instead of updating in place</div>
+                  </div>
+                  <button class="btn-glass" id="cfgDownloadFullBtn">Download .html</button>
+                </div>
+                <div class="settings-row">
+                  <div>
                     <div class="settings-label">Share Hosted App Link</div>
                     <div class="settings-sub">Send friends this link once — they tap Share → Add to Home Screen</div>
                   </div>
@@ -9911,10 +9929,13 @@
               const res = await checkAppUpdates(true);
               if (stLine) stLine.textContent = res.message;
             });
+            pane.querySelector('#cfgDownloadFullBtn')?.addEventListener('click', () => {
+              downloadLatestVesperFile();
+            });
             pane.querySelector('#cfgCopyVersionJsonBtn')?.addEventListener('click', () => {
               const tpl = JSON.stringify({
-                version: '4.6',
-                title: 'New Vesper Update',
+                version: CURRENT_APP_SEMVER,
+                title: `Vesper v${CURRENT_APP_SEMVER}`,
                 notes: 'Improvements and bug fixes — your saved music stays safe.'
               }, null, 2);
               copyTextFallback(tpl);
@@ -10243,7 +10264,7 @@
         });
       }
 
-      const CURRENT_APP_SEMVER = '6.3';
+      const CURRENT_APP_SEMVER = '6.4';
       function compareSemver(a, b) {
         const pa = String(a || '0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
         const pb = String(b || '0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -10323,12 +10344,17 @@
             const titleEl = document.getElementById('otaBannerTitle');
             const subEl = document.getElementById('otaBannerSub');
             const applyBtn = document.getElementById('otaApplyBtn');
+            const dlBtn = document.getElementById('otaDownloadBtn');
             if (titleEl) titleEl.textContent = `Update v${remoteVer} Available`;
-            if (subEl) subEl.textContent = data.title || data.notes || (isHosted ? 'Tap Update to load the latest version — your music stays safe.' : 'Tap Download to save the newest Vesper HTML file.');
+            if (subEl) subEl.textContent = data.title || data.notes || (isHosted ? 'Update in place or download the standalone .html file.' : 'Tap Download to save the newest Vesper HTML file.');
             if (applyBtn) applyBtn.textContent = isHosted ? 'Update' : `Download v${remoteVer}`;
+            if (dlBtn) {
+              dlBtn.style.display = isHosted ? '' : 'none';
+              dlBtn.textContent = `Download v${remoteVer}`;
+            }
             banner?.classList.add('show');
             if (manual) showToast(`Update v${remoteVer} is ready!`);
-            return { status: 'update', version: remoteVer, message: `Update v${remoteVer} available! Tap ${isHosted ? 'Update' : 'Download'} in the banner.` };
+            return { status: 'update', version: remoteVer, message: `Update v${remoteVer} available! Update in place or download the full .html file.` };
           }
           const okMsg = `You're up to date on v${CURRENT_APP_SEMVER}.`;
           if (manual) showToast(okMsg);
@@ -10339,8 +10365,48 @@
           return { status: 'error', message: errMsg };
         }
       }
+
+      async function downloadLatestVesperFile() {
+        const isHosted = window.location.protocol === 'https:' && !/^(localhost|127\.|0\.0\.0\.0)/.test(window.location.hostname);
+        const customUrl = (state.settings.updateFeedUrl || '').trim();
+        let targetUrl = pendingOtaUpdate?.downloadUrl || '';
+        if (!targetUrl && customUrl && /^https:\/\//i.test(customUrl)) {
+          targetUrl = normalizeUpdateFeedUrls(customUrl).appUrl;
+        }
+        if (!targetUrl && isHosted) {
+          targetUrl = new URL('index.html', window.location.href).href;
+        }
+        const verTag = pendingOtaUpdate?.version ? `-v${pendingOtaUpdate.version}` : `-v${CURRENT_APP_SEMVER}`;
+        if (!targetUrl) {
+          showToast('Add your GitHub Pages URL in Settings → Patch Notes first.');
+          return;
+        }
+        showToast(`Downloading Vesper${verTag}.html…`);
+        try {
+          const sep = targetUrl.includes('?') ? '&' : '?';
+          const res = await fetch(`${targetUrl}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const htmlText = await res.text();
+          if (!/<!DOCTYPE html/i.test(htmlText)) throw new Error('Invalid HTML');
+          const blob = new Blob([htmlText], { type: 'text/html;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `Vesper${verTag}.html`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+          document.getElementById('otaUpdateBanner')?.classList.remove('show');
+          showToast(`Saved Vesper${verTag}.html — open it anytime to use the standalone copy!`);
+        } catch {
+          window.open(targetUrl, '_blank', 'noopener');
+        }
+      }
+
       document.getElementById('otaDismissBtn')?.addEventListener('click', () => {
         document.getElementById('otaUpdateBanner')?.classList.remove('show');
+      });
+      document.getElementById('otaDownloadBtn')?.addEventListener('click', () => {
+        downloadLatestVesperFile();
       });
       document.getElementById('otaApplyBtn')?.addEventListener('click', async () => {
         const isHosted = window.location.protocol === 'https:' && !/^(localhost|127\.|0\.0\.0\.0)/.test(window.location.hostname);
@@ -10356,32 +10422,7 @@
           window.location.replace(url.href);
           return;
         }
-        // Local HTML file: fetch fresh index.html from the configured GitHub Pages URL and download it cleanly
-        const targetUrl = pendingOtaUpdate?.downloadUrl || normalizeUpdateFeedUrls(state.settings.updateFeedUrl).appUrl;
-        const verTag = pendingOtaUpdate?.version ? `-v${pendingOtaUpdate.version}` : '-latest';
-        if (!targetUrl) {
-          showToast('Add your GitHub Pages URL in Settings → Patch Notes first.');
-          return;
-        }
-        showToast('Downloading updated Vesper file…');
-        try {
-          const sep = targetUrl.includes('?') ? '&' : '?';
-          const res = await fetch(`${targetUrl}${sep}_t=${Date.now()}`, { cache: 'no-store' });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const htmlText = await res.text();
-          if (!/<!DOCTYPE html/i.test(htmlText)) throw new Error('Invalid HTML');
-          const blob = new Blob([htmlText], { type: 'text/html;charset=utf-8' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `Vesper${verTag}.html`;
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-          document.getElementById('otaUpdateBanner')?.classList.remove('show');
-          showToast(`Saved Vesper${verTag}.html — open it to use the new version!`);
-        } catch {
-          window.open(targetUrl, '_blank', 'noopener');
-        }
+        await downloadLatestVesperFile();
       });
       setTimeout(() => { checkAppUpdates(false); }, 3500);
 
